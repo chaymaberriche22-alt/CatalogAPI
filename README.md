@@ -1,25 +1,31 @@
-# ProductCatalog.Api — TP1 DevOps : Culture DevOps & Conteneurisation avec Docker
+# ProductCatalog.Api — TP1 à TP3 DevOps
 
-Microservice **ASP.NET Core 10 (Minimal API)** + **SQL Server 2022**, empaqueté en image Docker immuable et orchestré avec Docker Compose.
+Microservice **ASP.NET Core 10 (Minimal API)** + **SQL Server 2022**, conteneurisé, versionné avec Git, puis validé par un pipeline **CI/CD GitHub Actions** (tests xUnit, rapports TRX, publication Docker Hub).
 
 ## 1. Arborescence
 
 ```text
 product-catalog/
 ├── .dockerignore
-├── .env                 # secrets locaux (NON versionné)
-├── .env.example         # modèle versionné des variables requises
+├── .env                       # secrets locaux (NON versionné)
+├── .env.example               # modèle versionné des variables requises
+├── .github/workflows/ci-cd.yml # pipeline CI/CD (3 jobs)
 ├── .gitignore
-├── Dockerfile           # build multi-stage (SDK -> publish -> aspnet runtime)
-├── README.md            # ce rapport
-├── compose.yaml         # orchestration api + db + volume + réseau
-└── src/
-    └── ProductCatalog.Api/
-        ├── Data/AppDbContext.cs
-        ├── Models/Product.cs
-        ├── Program.cs
-        ├── appsettings.json
-        └── ProductCatalog.Api.csproj
+├── Dockerfile                 # build multi-stage (SDK -> publish -> aspnet runtime)
+├── README.md                  # ce rapport
+├── compose.yaml               # orchestration api + db + volume + réseau
+├── src/
+│   └── ProductCatalog.Api/
+│       ├── Data/AppDbContext.cs
+│       ├── Models/Product.cs
+│       ├── Program.cs
+│       ├── appsettings.json
+│       └── ProductCatalog.Api.csproj
+└── tests/
+    └── ProductCatalog.Tests/
+        ├── ProductUnitTests.cs         # 2 tests en mémoire (InMemory)
+        ├── ProductIntegrationTests.cs  # 1 test avec vrai SQL Server
+        └── ProductCatalog.Tests.csproj
 ```
 
 ## 2. Démarrage rapide (Compose)
@@ -187,4 +193,71 @@ La Pull Request se crée ensuite sur GitHub : `collab-branch` (source) → `main
 
 ---
 
-*Vérification effectuée le 26/11/2026 : `docker compose config` valide, `docker build` réussi, endpoints `/health`, `GET`, `POST` et `DELETE` testés en conteneur.*
+# 7. TP3 — CI/CD avec GitHub Actions
+
+## 7.1 Structure du pipeline
+
+`.github/workflows/ci-cd.yml` déclenche le pipeline sur `push` et `pull_request` vers `main` :
+
+```text
+[unit-tests] ──> [integration-test] ──> [build-and-push-docker]
+  (InMemory)        (service SQL Server)      (uniquement push sur main)
+```
+
+| Job | Rôle | Dépendance |
+|-----|------|------------|
+| `unit-tests` | Restore/build + 2 tests xUnit InMemory, TRX + artefact + résumé | — |
+| `integration-test` | Service Docker SQL Server 2022, 1 test de persistance réelle, TRX + artefact + résumé | `needs: [unit-tests]` |
+| `build-and-push-docker` | Build multi-stage et push sur Docker Hub (`latest`, `sha`, `branch`) | `needs: [integration-test]`, `if: github.ref == 'refs/heads/main' && github.event_name == 'push'` |
+
+Secrets requis dans le dépôt GitHub (Settings → Secrets and variables → Actions) : `DOCKERHUB_USERNAME` et `DOCKERHUB_TOKEN` (token Docker Hub **Read & Write**). Aucun secret n'est stocké dans Git.
+
+## 7.2 Exécution locale des tests
+
+```powershell
+# Tests unitaires (aucune base requise) : 2 tests
+dotnet test tests/ProductCatalog.Tests/ProductCatalog.Tests.csproj --filter "FullyQualifiedName~ProductUnitTests"
+
+# Test d'intégration (SQL Server requis sur localhost,1433) : 1 test
+docker run -d --name catalog-db -p 1433:1433 -e "ACCEPT_EULA=Y" `
+  -e "MSSQL_SA_PASSWORD=DevOpsPass2026!#" -e "MSSQL_PID=Developer" -m 2g `
+  mcr.microsoft.com/mssql/server:2022-latest
+
+dotnet test tests/ProductCatalog.Tests/ProductCatalog.Tests.csproj `
+  --filter "FullyQualifiedName~ProductIntegrationTests"
+```
+
+Résultats obtenus localement : **2/2 tests unitaires réussis**, **1/1 test d'intégration réussi**. Les rapports TRX sont générés dans `TestResults/UnitTests` et `TestResults/IntegrationTests` (non versionnés).
+
+> Note d'implémentation : les routes `/api/products` (TP1) ont été conservées comme alias des routes renommées en TP2 afin que les tests du TP3 et les clients historiques fonctionnent ensemble. Le nom de la base InMemory est figé une seule fois par fixture : le code du TP qui appelle `Guid.NewGuid()` dans le lambda `UseInMemoryDatabase` créerait une base différente à chaque requête et ferait échouer le test de listing.
+
+## 7.3 Compte rendu
+
+**Q1 — Stratégie de test (unitaires vs intégration).**
+Les 2 tests unitaires utilisent le provider EF **InMemory** : ils tournent en ~1 s, sans réseau ni conteneur, et s'exécutent sur la machine d'un développeur comme sur un runner nu. Le test d'intégration démarre une vraie instance SQL Server 2022 et valide la persistance de bout en bout (`POST` via l'API puis requête directe dans `Products`) : il faut ~3 s de plus (démarrage du service, création du schéma). Les unitaires ne peuvent pas suffire : ils ne détectent ni les erreurs de traduction LINQ→SQL, ni les contraintes de colonne (`HasMaxLength(30)`, `HasPrecision(10,2)`), ni les problèmes de connexion/transaction. En DevOps, ils donnent un feedback rapide sur la logique, tandis que l'intégration protège le contrat avec l'infrastructure réelle.
+
+**Q2 — Service containers dans GitHub Actions.**
+Le bloc `services:` demande au runner de démarrer un conteneur SQL Server **avant** les étapes du job, sur `localhost:1433`, avec `ACCEPT_EULA=Y` et un mot de passe fort. C'est l'équivalent du service `db` de `compose.yaml` (TP1), mais avec un cycle de vie limité au job. Le `--health-cmd` (`sqlcmd -Q "SELECT 1"`) avec `interval/timeout/retries` garantit que GitHub ne lance les tests qu'une fois SQL Server réellement apte à accepter des requêtes : sans ce healthcheck, un `depends_on`-like implicite laisserait partir les tests trop tôt (port ouvert mais moteur pas prêt) et produirait des échecs intermittents.
+
+**Q3 — Architecture multi-jobs avec `needs`.**
+Séparer les jobs permet d'exécuter les tests légers d'abord, et de ne payer le coût d'un conteneur SQL Server que si la logique de base est saine. Chaque job tourne sur une VM vierge : l'isolation évite qu'un état résiduel d'un job n'influence l'autre, et GitHub affiche un graphe de dépendances lisible (DAG). Les jobs peuvent aussi être parallélisés avec d'autres branches du graphe et ont des artefacts indépendants. Si le job 1 échoue, le job 2 est **ignoré** (`skipped`) par `needs` : on économise les minutes de runner et on ne publie pas d'image. Le job 3 est lui aussi ignoré, donc aucun push Docker Hub n'a lieu.
+
+**Q4 — Allocation des ressources & Docker.**
+Le conteneur SQL Server est instancié **uniquement dans le job `integration-test`**, via `services.sqlserver`. Le déclarer au niveau global n'existe pas dans la syntaxe Actions (les services sont toujours scopés à un job), et le mettre dans le job unitaire ferait démarrer une image de 2,34 Go pour des tests qui n'en ont pas besoin : gaspillage de temps, de RAM et de minutes de runner. C'est exactement le principe **Lean** : la ressource lourde n'est créée que pour le travail qui la nécessite, puis détruite avec le runner.
+
+**Q5 — `if: always()` sur `upload-artifact`.**
+Par défaut, une étape est exécutée seulement si toutes les étapes précédentes ont réussi. Si un test échoue, `dotnet test` retourne un code non nul et l'étape d'upload serait sautée : le fichier TRX contenant précisément la stack trace de la régression serait perdu. Avec `if: always()`, l'artefact est téléversé même en cas d'échec (et même si le job est annulé), ce qui permet de diagnostiquer la régression depuis l'onglet Artifacts. Même logique pour `dorny/test-reporter@v1`, qui doit publier le tableau rouge et non pas un rapport vide.
+
+**Q6 — Directive `if` du job 3.**
+`if: github.ref == 'refs/heads/main' && github.event_name == 'push'` limite la publication Docker Hub au cas « code fusionné sur la branche principale ». Une Pull Request (`github.event_name == 'pull_request'`) exécute bien les tests mais **ne publie jamais** d'image : on évite ainsi de polluer le registre avec des images non validées ou issues de branches non fusionnées. La condition `github.ref` protège aussi contre un push sur une autre branche.
+
+**Q7 — Piliers CALMS implémentés.**
+- **Culture** : revue de code via Pull Request, collaboration entre membres, secrets partagés chiffrés dans GitHub plutôt que dans Git.
+- **Automation** : workflow déclenché automatiquement sur push/PR, restore/build/tests/TRX/artefacts et publication Docker sans intervention manuelle.
+- **Lean** : séparation des jobs, service SQL Server uniquement là où nécessaire, cache NuGet/`setup-dotnet`, image finale allégée par le multi-stage, suppression du gaspillage (job 2 et 3 ignorés si le job 1 échoue).
+- **Measurement** : rapports TRX, résumé `dorny/test-reporter`, artefacts téléchargeables, logs verbeux et healthchecks : l'état de la qualité est visible et mesurable à chaque exécution.
+- **Sharing** : workflow versionné dans le dépôt, README documenté, artefacts et badges visibles par toute l'équipe.
+
+---
+
+*Vérification effectuée le 26/11/2026 : `docker compose config` valide, `docker build` réussi, endpoints `/health`, `GET`, `POST` et `DELETE` testés en conteneur, 3 tests xUnit exécutés avec succès (2 unitaires + 1 intégration), workflow YAML validé.*

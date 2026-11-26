@@ -15,12 +15,16 @@ var app = builder.Build();
 app.UseSwagger();
 app.UseSwaggerUI();
 // Auto-création de la base de données au démarrage
+// Ignorée en environnement "Testing" (les tests remplacent le provider EF)
+if (!app.Environment.IsEnvironment("Testing"))
+{
 using (var scope = app.Services.CreateScope())
 {
 var db =
 scope.ServiceProvider.GetRequiredService<AppDbContext>();
 // Attend que la base soit disponible et crée le schéma
 db.Database.EnsureCreated();
+}
 }
 // 1. Endpoint d'observabilité / Healthcheck applicatif (Measurement- CALMS)
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy",
@@ -37,6 +41,18 @@ db.Products.Add(product);
 await db.SaveChangesAsync();
 return Results.Created($"/api/get-product/{product.Id}", product);
 }).WithName("CreateProduct");
+
+// Alias historiques conservés pour les tests et les clients du TP1
+app.MapGet("/api/products", async (AppDbContext db) =>
+await db.Products.AsNoTracking().ToListAsync())
+.WithName("GetAllProductsLegacy");
+app.MapPost("/api/products", async (Product product, AppDbContext
+db) =>
+{
+db.Products.Add(product);
+await db.SaveChangesAsync();
+return Results.Created($"/api/get-product/{product.Id}", product);
+}).WithName("CreateProductLegacy");
 
 // 3. Récupération d'un produit par son identifiant
 app.MapGet("/api/get-product/{id:int}", async (int id, AppDbContext db) =>
@@ -75,3 +91,6 @@ return Results.NoContent();
 app.Run();
 
 // Test des pull requests !!!
+
+// Exposition du Program aux projets de tests (WebApplicationFactory<Program>)
+public partial class Program { }
