@@ -55,7 +55,7 @@ return Results.Ok(product);
 })
 .WithName("GetProductById");
 
-// 4. Suppression d'un produit
+// Action de Suppression ajoutée par mon collaborateur
 app.MapDelete("/api/products/{id:int}", async (int id, AppDbContext db) =>
 {
 var product = await db.Products.FindAsync(id);
