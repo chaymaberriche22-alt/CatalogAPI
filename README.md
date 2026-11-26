@@ -30,8 +30,7 @@ product-catalog/
 
 ## 2. Démarrage rapide (Compose)
 
-> **Attention** : si d'anciens conteneurs `catalog-api` / `catalog-db` existent déjà (même arrêtés), Compose ne peut pas réutiliser leurs noms. Supprimez-les au préalable :
-> `docker rm -f catalog-api catalog-db`
+> **État nettoyé** : les anciens conteneurs manuels `catalog-api` / `catalog-db` et le réseau `catalog-net` non géré par Compose ont été supprimés. Compose recrée maintenant son propre réseau étiqueté `com.docker.compose.network=backend-net`. Si vous en recréez manuellement, utilisez `docker rm -f catalog-api catalog-db` et `docker network rm catalog-net` avant `docker compose up`.
 
 ```powershell
 # 1. Copier le modèle d'environnement et personnaliser le mot de passe
@@ -50,7 +49,7 @@ docker compose logs -f api
 curl -i http://localhost:5000/health
 ```
 
-Swagger : <http://localhost:5000/swagger> — le port est configurable via `API_PORT` dans `.env`.
+Swagger : <http://localhost:5000/swagger> — le port est configurable via `API_PORT` dans `.env` (votre `.env` local utilise **5000** ; `.env.example` contient **5010** depuis la résolution du conflit TP2).
 
 Arrêt : `docker compose down` (ajouter `-v` pour supprimer aussi le volume `mssql-catalog-data`).
 
@@ -142,9 +141,9 @@ Risque limité : si une faille (RCE, path traversal, upload) permet à un attaqu
 
 L'écart s'explique par le multi-stage : le SDK embarque le compilateur Roslyn, le CLI `dotnet`, les SDK cibles, MSBuild, les outils de test/publish et de nombreux packs. Aucun de ces éléments n'est nécessaire à l'exécution : seule la runtime ASP.NET Core et les dll publiées sont copiées dans l'étape `final`. On paie le coût du SDK **uniquement dans le cache de build**, jamais dans l'image poussée vers le registre ni déployée en production.
 
-## 5.5 Observation complémentaire
+## 5.5 Correction de sécurité NuGet
 
-Le `dotnet restore` émet des avis `NU1902`/`NU1903` sur la dépendance transitive `System.Security.Cryptography.Pkcs 9.0.11`. Le build reste valide (0 erreur), mais en démarche DevOps ces alertes doivent être traitées (montée de version du package ou `NuGetAudit`) plutôt qu'ignorées.
+Le `dotnet restore` signalait des avis `NU1902`/`NU1903` (CVE-2026-84008, élévation de complexité CPU sur `SignedCms.CheckSignature`) sur la dépendance transitive `System.Security.Cryptography.Pkcs 9.0.11`. La dépendance est désormais épinglée à **9.0.21** (version corrigée) dans `ProductCatalog.Api.csproj`. `dotnet list package --vulnerable --include-transitive` ne remonte plus aucune vulnérabilité pour l'API ni pour le projet de tests.
 
 ---
 
