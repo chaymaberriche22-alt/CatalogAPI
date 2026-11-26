@@ -1,0 +1,20 @@
+@ProductCatalog.Api_HostAddress = http://localhost:5000
+
+### Healthcheck applicatif (Measurement - CALMS)
+GET {{ProductCatalog.Api_HostAddress}}/health
+Accept: application/json
+
+### Listing des produits
+GET {{ProductCatalog.Api_HostAddress}}/api/products
+Accept: application/json
+
+### Ajout d'un produit (ne pas envoyer l'Id : il est généré par la BD)
+POST {{ProductCatalog.Api_HostAddress}}/api/products
+Content-Type: application/json
+
+{
+  "name": "Clavier mécanique",
+  "price": 89.99
+}
+
+###
