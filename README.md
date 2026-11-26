@@ -74,8 +74,10 @@ Sans volume, les données sont perdues à la destruction du conteneur (writable 
 | Méthode | Route        | Description |
 |--------|--------------|-------------|
 | GET    | `/health`    | Healthcheck applicatif (Measurement — CALMS) |
-| GET    | `/api/products` | Liste des produits |
-| POST   | `/api/products` | Création d'un produit (`Id` généré par SQL Server) |
+| GET    | `/api/get-all-products` | Liste des produits |
+| POST   | `/api/create-product` | Création d'un produit (`Id` généré par SQL Server) |
+| GET    | `/api/get-product/{id}` | Récupération d'un produit par son identifiant (404 si absent) |
+| DELETE | `/api/products/{id}` | Suppression d'un produit (404 si absent, 204 si supprimé) |
 
 `Product` : `Id` (int, identity), `Name` (requis, max 30), `Price` (decimal 10,2). La table est créée automatiquement au démarrage via `EnsureCreated()`.
 
@@ -140,4 +142,49 @@ Le `dotnet restore` émet des avis `NU1902`/`NU1903` sur la dépendance transiti
 
 ---
 
-*Vérification effectuée le 26/11/2026 : `docker compose config` valide, `docker build` réussi, endpoints `/health`, `GET` et `POST /api/products` testés en conteneur.*
+# 6. TP2 — Contrôle des versions (Git / GitHub)
+
+## État local
+
+```text
+Historique de main (du plus ancien au plus récent) :
+  Initial commit: ProductCatalog.Api avec Docker et Docker Compose (TP1)
+  Ajout de l'endpoint GetProductById
+  Renommage des routes: get-all-products et create-product        (depuis test)
+  Changement du port API en 5020                                   (main)
+  Changement du port API en 5010                                   (depuis work)
+  Resolution du conflit: acceptation du port 5010 venant de work   (merge, 2 parents)
+  Collaboration: ajout de l'endpoint DeleteProduct
+  Collaboration: commentaire sur la suppression                    (depuis collab-branch)
+  Test des pull requests !!!                                       (depuis collab-branch)
+  Mise à jour du README et des exemples HTTP avec les endpoints TP2
+
+Branches locales : main, test, work, collab-branch
+```
+
+Points clés observés :
+- `.env`, `appsettings.Development.json`, `bin/`, `obj/`, `.vs/` sont bien ignorés (`git status --ignored`).
+- Le merge de `test` dans `main` est un **fast-forward** (historique linéaire, pas de commit de fusion).
+- Le merge de `work` dans `main` produit un **conflit de contenu** sur `API_PORT` (5020 vs 5010), résolu en acceptant la version entrante (`work` → **5010**), générant un commit de merge avec deux parents.
+- `collab-branch` contient les commentaires de collaboration et la ligne `// Test des pull requests !!!` ; elle a été fusionnée en fast-forward dans `main`.
+
+Remote configuré :
+
+```text
+origin  https://github.com/Karim1412/CatalogAPI (fetch/push)
+```
+
+⚠️ Le `git push -u origin main` a été tenté mais refusé avec une erreur **403** : le Git Credential Manager local est connecté au compte `chaymaberriche22-alt`, qui n'a pas les droits sur le dépôt de `Karim1412`. Il faut soit accepter l'invitation comme collaborateur, soit reconnecter Git avec le compte propriétaire (Windows → Gestionnaire d'identifiants → `git:https://github.com`, ou `git credential reject` puis nouvel authentification), puis relancer :
+
+```powershell
+git push -u origin main
+git push -u origin test
+git push -u origin work
+git push -u origin collab-branch
+```
+
+La Pull Request se crée ensuite sur GitHub : `collab-branch` (source) → `main` (cible), puis « Merge pull request » / « Confirm merge ».
+
+---
+
+*Vérification effectuée le 26/11/2026 : `docker compose config` valide, `docker build` réussi, endpoints `/health`, `GET`, `POST` et `DELETE` testés en conteneur.*

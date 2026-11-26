@@ -5,16 +5,23 @@ GET {{ProductCatalog.Api_HostAddress}}/health
 Accept: application/json
 
 ### Listing des produits
-GET {{ProductCatalog.Api_HostAddress}}/api/products
+GET {{ProductCatalog.Api_HostAddress}}/api/get-all-products
 Accept: application/json
 
 ### Ajout d'un produit (ne pas envoyer l'Id : il est généré par la BD)
-POST {{ProductCatalog.Api_HostAddress}}/api/products
+POST {{ProductCatalog.Api_HostAddress}}/api/create-product
 Content-Type: application/json
 
 {
   "name": "Clavier mécanique",
   "price": 89.99
 }
+
+### Récupération d'un produit par son Id
+GET {{ProductCatalog.Api_HostAddress}}/api/get-product/1
+Accept: application/json
+
+### Suppression d'un produit par son Id
+DELETE {{ProductCatalog.Api_HostAddress}}/api/products/1
 
 ###
