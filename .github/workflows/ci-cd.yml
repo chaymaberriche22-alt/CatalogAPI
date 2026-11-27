@@ -101,6 +101,7 @@ jobs:
       run: >
         dotnet test tests/ProductCatalog.Tests/ProductCatalog.Tests.csproj
         --no-build --no-restore
+        --filter "FullyQualifiedName~ProductIntegrationTests"
         --configuration Release
         --logger "console;verbosity=detailed"
         --logger "trx;LogFileName=IntegrationResults.trx"
@@ -133,6 +134,16 @@ jobs:
     steps:
     - name: Récupérer le code source
       uses: actions/checkout@v4
+
+    - name: Vérifier les secrets Docker Hub
+      env:
+        DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+        DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      run: |
+        missing=0
+        if [ -z "$DH_USER" ]; then echo "::error::DOCKERHUB_USERNAME est vide"; missing=1; fi
+        if [ -z "$DH_TOKEN" ]; then echo "::error::DOCKERHUB_TOKEN est vide"; missing=1; fi
+        exit $missing
 
     - name: Configurer Docker Buildx
       uses: docker/setup-buildx-action@v3
