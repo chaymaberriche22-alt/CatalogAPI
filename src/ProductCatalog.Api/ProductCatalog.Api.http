@@ -1,6 +1,7 @@
+
 @ProductCatalog.Api_HostAddress = http://localhost:5000
 
-### Healthcheck applicatif (Measurement - CALMS)
+### Healthcheck applicatif
 GET {{ProductCatalog.Api_HostAddress}}/health
 Accept: application/json
 
@@ -8,7 +9,7 @@ Accept: application/json
 GET {{ProductCatalog.Api_HostAddress}}/api/get-all-products
 Accept: application/json
 
-### Ajout d'un produit (ne pas envoyer l'Id : il est généré par la BD)
+### Ajout d'un produit
 POST {{ProductCatalog.Api_HostAddress}}/api/create-product
 Content-Type: application/json
 
@@ -23,5 +24,3 @@ Accept: application/json
 
 ### Suppression d'un produit par son Id
 DELETE {{ProductCatalog.Api_HostAddress}}/api/products/1
-
-###
